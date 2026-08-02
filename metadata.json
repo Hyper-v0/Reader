@@ -1,0 +1,8 @@
+{
+  "name": "Reader",
+  "description": "Aplikasi pembaca Manhwa lokal yang mendukung unggahan arsip (ZIP/CBZ) atau folder gambar, disimpan aman di IndexedDB, dengan mode gulir (scroll) vertikal Webtoon, status membaca, bookmark, kontrol kecerahan, dan zoom.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

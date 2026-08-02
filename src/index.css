@@ -1,0 +1,271 @@
+@import url('https://fonts.googleapis.com/css?family=Google+Sans:100,300,400,500,700,900|Product+Sans:400,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
+@import "tailwindcss";
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: inherit;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: none;
+  letter-spacing: normal;
+  word-wrap: normal;
+  white-space: nowrap;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@theme {
+  --font-sans: "Google Sans", "Product Sans", "Roboto", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Product Sans", "Google Sans", "Roboto", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  
+  --breakpoint-xs: 380px;
+  --breakpoint-3xl: 1800px;
+
+  /* Map orange utility classes to dynamic CSS variables */
+  --color-orange-400: var(--accent-color-light);
+  --color-orange-450: var(--accent-color-light);
+  --color-orange-500: var(--accent-color);
+  --color-orange-550: var(--accent-color);
+  --color-orange-600: var(--accent-color-dark);
+}
+
+/* Custom CSS dynamic accent properties mapped to tailwind utilities */
+:root {
+  --accent-color: #ea580c;
+  --accent-color-dark: #c2410c;
+  --accent-color-light: #f97316;
+  --accent-bg-soft: rgba(234, 88, 12, 0.1);
+  --accent-border-soft: rgba(234, 88, 12, 0.2);
+
+  /* Device-Adaptive Fluid Sizing Scales */
+  --ui-scale: clamp(0.85, 0.75 + 0.35vw, 1.15);
+  --modal-max-height: clamp(82vh, 92vh, 96vh);
+}
+
+/* --- AUTOMATIC DEVICE ASPECT-RATIO & SCREEN SCALE ADAPTATIONS --- */
+@media (max-width: 480px) {
+  html {
+    font-size: 14.5px;
+  }
+}
+
+@media (min-width: 1600px) {
+  html {
+    font-size: 17px;
+  }
+}
+
+/* Landscape Mode on Short Screen Mobile Devices */
+@media (max-height: 520px) and (orientation: landscape) {
+  .modal-responsive-container {
+    max-height: 94vh !important;
+    padding-top: 0.5rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+  .modal-responsive-content {
+    max-height: 72vh !important;
+    overflow-y: auto !important;
+  }
+}
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+/* --- ADAPTIVE PERFORMANCE & MOBILE SMOOTHNESS OPTIMIZATIONS --- */
+
+/* 1. Device-Adaptive Cover Hover Overlays
+   Only allow the cover hover overlay on devices with actual hover/mouse support.
+   On mobile/touchscreens, completely hide the overlay to prevent redundant UI overlap, stuck states, and click confusion.
+*/
+@media (hover: hover) {
+  .desktop-hover-overlay {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .group:hover .desktop-hover-overlay {
+    opacity: 1 !important;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .desktop-hover-overlay {
+    display: none !important;
+  }
+}
+
+/* 2. Adaptive Backdrop Filter Performance Overrides
+   Calculating live backdrop Gaussian blurs in real-time during transition animations
+   causes severe rendering lag and dropped frames on mobile GPUs and low-power devices.
+   We automatically bypass it on smaller viewports and touch screens, fallback to an elegant near-solid dark layer.
+*/
+@media (max-width: 768px), (pointer: coarse) {
+  .backdrop-blur-md, 
+  .backdrop-blur-sm, 
+  .backdrop-blur-xs, 
+  .backdrop-blur-\[1px\] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(10, 10, 12, 0.98) !important; /* Elegant fallback deep-dark solid background */
+  }
+}
+
+/* 3. Disable Heavy Transform Hover Effects on Touchscreens/Mobile Devices
+   Touch devices do not have true hover states. Applying 'hover:scale' or 'hover:translate' causes
+   the card to get "stuck" in a scaled/translated state upon tap, resulting in visual clutter and lag.
+   We strip transforms, filters, and scale effects on touch devices to maintain a clean, high-performance interface.
+*/
+@media (hover: none), (pointer: coarse) {
+  /* Prevent any sticky hover scales, rotations, and shifts */
+  [class*="hover:scale-"],
+  [class*="hover:-translate-"],
+  [class*="hover:translate-"],
+  [class*="hover:rotate-"],
+  [class*="group-hover:scale-"],
+  [class*="group-hover:translate-"],
+  [class*="group-hover:rotate-"],
+  [class*="active:scale-"] {
+    transform: none !important;
+    transition: none !important;
+  }
+  
+  /* Fallback to simple, super lightweight opacity changes instead of heavy transform animations */
+  .hover\:scale-105:active,
+  .hover\:scale-102:active,
+  .active\:scale-98:active {
+    opacity: 0.82 !important;
+  }
+}
+
+/* 4. Global Hardware Acceleration (GPU) Promotion
+   Forces GPU rasterization layers for specifically marked interactive elements or components
+   that trigger animations, preventing CPU/GPU bottlenecks and repainting stutter without overloading memory.
+*/
+.motion-safe-gpu {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+  will-change: transform, opacity;
+}
+
+/* 5. System-Level Accessibility Preferences (Reduce Motion)
+   Strict adherence to user system settings. Completely replaces animations with instant-renders.
+*/
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-delay: -1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    background-attachment: scroll !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* Hide scrollbar for premium aesthetic while keeping page scrollable */
+::-webkit-scrollbar {
+  display: none;
+}
+html, body {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+/* Custom scrollbar for scrollable menus/dropdowns */
+.scrollable-menu {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent !important;
+}
+.scrollable-menu::-webkit-scrollbar {
+  display: block !important;
+  width: 4px !important;
+}
+.scrollable-menu::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+.scrollable-menu::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  border-radius: 9999px !important;
+}
+.scrollable-menu::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* 
+  6. Google Visualization Tooltip Styling & Performance Fix (Ultra-Minimalist)
+  Prevents the mouse cursor from triggering hover loop flicker/jitter (lag) 
+  by applying strict pointer-events: none on the tooltip container and all nested elements.
+  Uses a premium, compact glassmorphic aesthetic matching the current active theme color presets.
+*/
+.google-visualization-tooltip {
+  pointer-events: none !important;
+  background-color: var(--panel-color) !important;
+  backdrop-filter: blur(12px) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+  padding: 4px 8px !important;
+  font-family: var(--font-sans), sans-serif !important;
+  z-index: 100000 !important;
+  min-width: auto !important;
+  height: auto !important;
+}
+
+.google-visualization-tooltip * {
+  pointer-events: none !important;
+  font-family: var(--font-sans), sans-serif !important;
+}
+
+.google-visualization-tooltip-item-list {
+  padding: 0 !important;
+  margin: 0 !important;
+  list-style: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1px !important;
+}
+
+.google-visualization-tooltip-item {
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.google-visualization-tooltip-item span {
+  color: var(--text-primary) !important;
+  font-size: 10px !important;
+  font-family: var(--font-sans), sans-serif !important;
+  font-weight: 500 !important;
+}
+
+.google-visualization-tooltip-item:first-child span {
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+}
+
+/* Style the color indicator square if present */
+.google-visualization-tooltip-square {
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  margin: 0 2px 0 0 !important;
+}
+
+
