@@ -219,28 +219,31 @@ export default function Library({
   }, [manhwas]);
 
   const filteredList = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const activeTagIds = selectedTagIds && selectedTagIds.length > 0
+      ? selectedTagIds
+      : (selectedTagId ? [selectedTagId] : []);
+    const activeNumberFilters = selectedNumberFilters && selectedNumberFilters.length > 0
+      ? selectedNumberFilters
+      : (selectedNumberFilter !== null ? [selectedNumberFilter] : []);
+
     const list = manhwas.filter((m) => {
       if (m.deletedAt) return false;
 
-      const matchesSearch = m.title.toLowerCase().includes(searchQuery.toLowerCase());
-      if (!matchesSearch) return false;
+      if (query && !m.title.toLowerCase().includes(query)) {
+        return false;
+      }
 
       // Filter by active tags if selected (must match all selected tags)
-      const activeTagIds = selectedTagIds && selectedTagIds.length > 0
-        ? selectedTagIds
-        : (selectedTagId ? [selectedTagId] : []);
-
       if (activeTagIds.length > 0) {
-        const mTags = manhwaTags[m.id] || [];
-        const hasAllTags = activeTagIds.every((tagId) => mTags.includes(tagId));
-        if (!hasAllTags) return false;
+        const mTags = manhwaTags[m.id];
+        if (!mTags) return false;
+        for (let i = 0; i < activeTagIds.length; i++) {
+          if (!mTags.includes(activeTagIds[i])) return false;
+        }
       }
 
       // Filter by active numbers if selected
-      const activeNumberFilters = selectedNumberFilters && selectedNumberFilters.length > 0
-        ? selectedNumberFilters
-        : (selectedNumberFilter !== null ? [selectedNumberFilter] : []);
-
       if (activeNumberFilters.length > 0) {
         const matches = m.title.match(/\d+/g);
         if (!matches) return false;
@@ -252,25 +255,29 @@ export default function Library({
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'terbaru') {
-        return (b.addedAt || 0) - (a.addedAt || 0);
-      } else if (sortBy === 'terlama') {
-        return (a.addedAt || 0) - (b.addedAt || 0);
-      } else if (sortBy === 'nomor') {
-        const matchesA = a.title.match(/\d+/);
-        const matchesB = b.title.match(/\d+/);
-        const numA = matchesA ? parseInt(matchesA[0], 10) : Infinity;
-        const numB = matchesB ? parseInt(matchesB[0], 10) : Infinity;
-        
+    if (sortBy === 'terbaru') {
+      return list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    } else if (sortBy === 'terlama') {
+      return list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+    } else if (sortBy === 'nomor') {
+      // Pre-extract numbers once for O(N) regex extraction instead of O(N log N) inside comparator
+      const numMap = new Map<string, number>();
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        const match = m.title.match(/\d+/);
+        numMap.set(m.id, match ? parseInt(match[0], 10) : Infinity);
+      }
+      return list.sort((a, b) => {
+        const numA = numMap.get(a.id)!;
+        const numB = numMap.get(b.id)!;
         if (numA !== numB) {
           return numA - numB;
         }
         return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
-      } else {
-        return (b.lastReadAt || 0) - (a.lastReadAt || 0);
-      }
-    });
+      });
+    } else {
+      return list.sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0));
+    }
   }, [manhwas, searchQuery, selectedNumberFilter, selectedNumberFilters, sortBy, selectedTagId, selectedTagIds, manhwaTags]);
 
   const paginatedList = useMemo(() => {

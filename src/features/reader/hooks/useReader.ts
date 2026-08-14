@@ -199,14 +199,6 @@ export function useReader({ manhwaId, onBack, currentLang }: UseReaderProps) {
       setIsLoading(true);
       try {
         const list = await dbService.getManhwas();
-        
-        // Revoke temporary covers URL to prevent RAM leaks
-        list.forEach((m) => {
-          if (m.coverUrl && m.coverUrl.startsWith('blob:')) {
-            URL.revokeObjectURL(m.coverUrl);
-          }
-        });
-
         if (!active) return;
 
         const found = list.find((m) => m.id === manhwaId);

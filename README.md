@@ -77,10 +77,10 @@ To guarantee a smooth, stutter-free reading experience, ensure your mobile devic
     *   Flexible categorization via system and custom-colored tags with inline renaming.
     *   Multi-tag filter support (select multiple tags simultaneously).
     *   Title number filter chip extraction (e.g., filter by numbers in chapter titles).
-*   **Page Editor & High-Performance Custom ZIP Exporter**:
+*   **Page Editor & High-Performance Custom ZIP & Stream Exporter**:
     *   Hide, unhide, reorder, and delete individual chapter pages.
     *   Set custom cover images from any page across all chapters.
-    *   **Ultra-Fast Crash-Free ZIP Exporter**: Optimized JSZip compression with `compression: 'STORE'` and `streamFiles: true` streaming for archiving large chapters (100+ high-res WebP/JPG/PNG images) without CPU overhead or memory crashes.
+    *   **Ultra-Fast Crash-Free ZIP & Folder Exporter**: Optimized JSZip compression with `compression: 'STORE'` and streaming. Features single-page sequential stream writes (`getManhwaPageRecord`), cursor-based metadata queries (`getManhwaPagesMetadata`), and GC pauses to process massive high-res (4K/8K) images without RAM spikes or browser freezes.
 *   **Mobile Gesture Navigation & Exit Confirmation**:
     *   Listens to mobile browser back gestures and hardware back buttons via `popstate`.
     *   Displays a sleek, dark-themed confirmation modal ("Exit Application Confirmation") to prevent accidental app closure.
@@ -213,6 +213,8 @@ npx cap open android
 4.  **Tag-Integrity Garbage Collection**: Automatically cleans up orphaned metadata, such as deleted manhwa tag mappings, when a title is removed from storage.
 5.  **Strict Component Interfaces**: Avoids `any` typing by adopting structured interfaces like `SelectedManhwaDetail` to enforce complete static type safety across modals.
 6.  **Immutable System Presets**: Isolates default tag configurations and palette options inside immutable modules (`src/constants/tagConstants.ts`) following the open-closed principle.
+7.  **Stream-Based Sequential Exporter & Cursor Queries**: Prevents RAM spikes and Out-of-Memory (OOM) crashes by querying metadata via IndexedDB cursors (`getManhwaPagesMetadata`) and streaming images page-by-page (`getManhwaPageRecord`) with garbage collection pauses during large batch/backup operations.
+8.  **File System Stream Safety & Safe FileReaders**: Uses strict `try...finally` blocks for File System Access API writable streams and explicit `onerror`/`onabort` handlers on native FileReaders.
 
 ---
 
@@ -237,11 +239,11 @@ Aplikasi **Reader** (Lokal Manhwa Reader) adalah klien web dan mobile offline be
 4. **Tempat Sampah (Recycle Bin & Soft Delete)**: Menyediakan perlindungan penghapusan sementara dengan hitungan mundur 5 detik, fitur pemulihan instan, serta opsi pembersihan permanen.
 5. **Penyimpanan Mandiri & Aman**: Menyediakan wadah membaca lokal dengan sistem IndexedDB (Dexie) yang efisien, menyimpan riwayat halaman terakhir dibaca, penanda buku (bookmarks), dan metadata komik secara persisten di perangkat pengguna.
 6. **Alat Navigasi & Personalisasi Membaca**: Menyediakan kontrol membaca yang kaya, termasuk mode baca (Vertikal/Webtoon, Halaman Tunggal, Halaman Ganda), auto-scroll otomatis, pengunci layar agar tidak mati (Screen Wake Lock), hingga penyesuaian kecerahan.
-7. **Ekspor ZIP Kustom**: Mengompilasi bab dan halaman komik yang telah diedit kembali menjadi berkas `.zip` baru untuk diunduh.
+7. **Ekspor ZIP & Folder Kustom**: Mengompilasi bab dan halaman komik yang telah diedit kembali menjadi berkas `.zip` atau folder terstruktur baru untuk diunduh.
 
 ### Manfaat Utama bagi Pengguna:
 * **Hemat Kuota & Bebas Internet**: Setelah file komik diimpor, Anda dapat membaca kapan saja dan di mana saja (di pesawat, area terpencil, atau saat menghemat baterai) tanpa memerlukan koneksi internet sekali pun.
-* **Performa Tinggi & Tanpa Lemot (No Lag)**: Dilengkapi dengan sistem pemuatan malas (*Lazy Loading*) halaman berbasis Intersection Observer dan manajemen memori otomatis (*Object URL revocation*), mencegah perangkat kehabisan RAM atau aplikasi keluar sendiri (*crash*), bahkan saat membuka berkas komik yang berisi ratusan gambar beresolusi tinggi.
+* **Performa Tinggi & Tanpa Lemot (No Lag)**: Dilengkapi dengan sistem pemuatan malas (*Lazy Loading*) halaman berbasis Intersection Observer dan manajemen memori otomatis (*Object URL revocation*), mencegah perangkat kehabisan RAM atau aplikasi keluar sendiri (*crash*), bahkan saat membuka berkas komik yang berisi ratusan gambar beresolusi tinggi (4K/8K).
 * **Pengalaman Membaca yang Ergonomis**: Fitur *Pinch to Zoom* yang responsif dan *Double-Tap Gesture* memudahkan Anda memperbesar detail gambar kecil atau teks komik dengan gerakan yang sangat mulus.
 * **Pencarian & Penyaringan Multi-Filter Instan**: Menemukan komik favorit dalam hitungan detik melalui filter banyak tag sekaligus, filter nomor judul/bab, fitur pencarian real-time, dan pengurutan dinamis.
 * **Cadangan Data Mandiri (Backup/Restore)**: Semua data pustaka, tag, dan riwayat membaca Anda dapat diekspor menjadi satu file cadangan terenkripsi ringan untuk dipulihkan kembali di perangkat lain kapan saja.
@@ -264,37 +266,43 @@ Untuk mendapatkan pengalaman membaca komik lokal yang mulus dan bebas hambatan, 
 
 ## 🛠️ Catatan Pembaruan Terkini (Recent Updates)
 
-1. **Konfirmasi Keluar via Gestur Navigasi HP**:
+1. **Optimasi Ekspor Massal Berbasis Stream & Anti-OOM (Gambar Resolusi Sangat Tinggi / 4K-8K)**:
+   - Mengganti pemuatan blob gambar massal ke RAM dengan kueri metadata berbasis kursor IndexedDB (`getManhwaPagesMetadata`) saat persiapan antrean ekspor.
+   - Penulisan bab dan pencadangan folder kini memproses data gambar per halaman tunggal (`getManhwaPageRecord`) disertai jeda mikro alokasi memori (*Garbage Collection pause*), mencegah lonjakan RAM, tab *freeze*, atau *crash* pada komik beresolusi tinggi.
+   - Peningkatan keamanan *stream* File System Access API dengan blok `try...finally` pada penulisan berkas dan penanganan error eksplisit (`onerror`/`onabort`) pada native `FileReader`.
+2. **Kueri Selektif Modal Info Bab (`ChapterInfoModal`)**:
+   - Mempercepat pembukaan info bab dengan kueri rentang selektif (`getManhwaPagesRange`), hanya memuat halaman pada bab yang sedang dilihat alih-alih seluruh komik.
+3. **Konfirmasi Keluar via Gestur Navigasi HP**:
    - Menambahkan deteksi gestur tombol *back* / usap navigasi pada perangkat seluler (Android `popstate`), yang menampilkan modal dialog konfirmasi keluar aplikasi (*Exit Application Confirmation*) bertema *dark-mode* presisi agar aplikasi tidak terkeluar secara tidak sengaja.
-2. **Optimasi Arsitektur ZIP Exporter & Bebas Crash (100++ Gambar WebP)**:
+4. **Optimasi Arsitektur ZIP Exporter & Bebas Crash (100++ Gambar WebP)**:
    - Pembaruan arsitektur pengompresan ZIP menggunakan metode `compression: 'STORE'` dan pengaliran memori `streamFiles: true` pada JSZip.
    - Mencegah browser crash / *Out of Memory* (OOM) saat mengunduh ZIP kustom untuk bab berukuran besar (100+ gambar WebP/JPG/PNG), serta mempercepat proses pembuatan berkas secara signifikan tanpa re-kompresi berlebih.
-3. **Penyempurnaan Modal Info Bab & Pembersihan UI**:
+5. **Penyempurnaan Modal Info Bab & Pembersihan UI**:
    - Menghapus tombol "Tutup" yang berlebih pada footer `ChapterInfoModal` untuk tampilan yang lebih bersih, ringkas, dan fokus pada informasi penting.
    - Melakukan refactoring props yang tidak digunakan pada `ManhwaDetailModal` dan `ChapterInfoModal` serta menambahkan ikon `LogOut` dan dukungan i18n (Bahasa Indonesia & Inggris).
-4. **Arsitektur Modular Berbasis Fitur**:
+6. **Arsitektur Modular Berbasis Fitur**:
    - Memisahkan kode komponen dan logika ke dalam direktori domain khusus (`src/features/library` dan `src/features/reader`), meningkatkan keterbacaan, kemudahan pemeliharaan (*maintainability*), dan kepatuhan pada prinsip SOLID.
-5. **Fitur Smart Panel (Panel Pintar Melayang)**:
+7. **Fitur Smart Panel (Panel Pintar Melayang)**:
    - Panel pintar interaktif di tepi layar yang dapat digeser (*drag-and-drop*) dengan animasi penempelan otomatis ke tepi kiri atau kanan.
    - Punya mode redup transparan otomatis (*idle auto-dim*) untuk kenyamanan visual.
    - Menyediakan pintasan instan ke Pengaturan Tampilan Aplikasi (*Custom Styler*) dan Tempat Sampah (*Recycle Bin*).
-6. **Sistem Tempat Sampah (Recycle Bin & Soft Delete)**:
+8. **Sistem Tempat Sampah (Recycle Bin & Soft Delete)**:
    - Menghapus komik dari pustaka akan memindahkannya ke Tempat Sampah dengan dialog hitungan mundur 5 detik untuk membatalkan (*undo*).
    - Memungkinkan pemulihan (*restore*) komik beserta seluruh bab, halaman, dan metadatanya secara utuh.
    - Menyediakan fitur hapus permanen dan opsi "Kosongkan Tempat Sampah".
-7. **Generator Komik Sampel Offline (`sampleComicService.ts`)**:
+9. **Generator Komik Sampel Offline (`sampleComicService.ts`)**:
    - Layanan independen untuk merender komik sampel multi-bab secara dinamis via HTML5 Canvas tanpa memerlukan unduhan jaringan eksternal.
    - Dilengkapi *overlay* progres mengambang (`LoadingProgressOverlay.tsx`) dengan persentase real-time.
-8. **Dukungan Multi-Filter Tag & Filter Nomor**:
-   - Memungkinkan penyaringan pustaka menggunakan banyak tag kustom sekaligus (*multi-tag active filtering*).
-   - Menambahkan ekstraksi otomatis nomor judul/bab menjadi tombol filter chip yang dapat dipilih secara fleksibel.
-9. **Ekspor ZIP Kustom & Pengedit Halaman**:
-   - Memungkinkan pengubahan urutan halaman, menyembunyikan/menampilkan kembali halaman, dan menghapus halaman spesifik.
-   - Memungkinkan pemilihan sampul (*cover*) komik dari halaman mana saja di semua bab.
-10. **Penyempurnaan Transisi Modal & Overlay Animasi (Framer Motion)**:
+10. **Dukungan Multi-Filter Tag & Filter Nomor**:
+    - Memungkinkan penyaringan pustaka menggunakan banyak tag kustom sekaligus (*multi-tag active filtering*).
+    - Menambahkan ekstraksi otomatis nomor judul/bab menjadi tombol filter chip yang dapat dipilih secara fleksibel.
+11. **Ekspor ZIP Kustom & Pengedit Halaman**:
+    - Memungkinkan pengubahan urutan halaman, menyembunyikan/menampilkan kembali halaman, dan menghapus halaman spesifik.
+    - Memungkinkan pemilihan sampul (*cover*) komik dari halaman mana saja di semua bab.
+12. **Penyempurnaan Transisi Modal & Overlay Animasi (Framer Motion)**:
     - Integrasi penuh `AnimatePresence` pada seluruh lapisan modal (`EditingPagesModal`, `RecycleBinModal`, `CustomZipModal`, `CoverSelectorModal`, `ChapterInfoModal`, `ManhwaDetailModal`, `LogViewerModal`, dan `AlertOverlay`).
     - Kurva transisi cubic-bezier yang halus (`[0.16, 1, 0.3, 1]`) dengan lapisan hardware-accelerated (`will-change-transform`) dan efek *backdrop blur* presisi tanpa *flicker* saat modal dibuka atau ditutup.
-11. **Penyempurnaan Sistem Dialog & Notifikasi (`AlertOverlay`)**:
+13. **Penyempurnaan Sistem Dialog & Notifikasi (`AlertOverlay`)**:
     - Tampilan *dark mode* modern (Slate/Zinc) dengan aksen gradien tema (`orange-500` - `amber-500` - `rose-600`), tipografi berkonstras tinggi, dan tombol aksi yang responsif.
-12. **Penyempurnaan Tampilan UI/UX (Material 3)**:
+14. **Penyempurnaan Tampilan UI/UX (Material 3)**:
     - Desain gelap "Slate/Zinc" dengan aksen oranye yang elegan, indikator kapasitas penyimpanan, dan tata letak yang konsisten.

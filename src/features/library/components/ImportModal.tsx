@@ -101,9 +101,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               }}
               className="border w-full max-w-md rounded-2xl overflow-hidden shadow-2xl relative z-10 font-sans max-h-[92vh] modal-responsive-container flex flex-col will-change-transform"
             >
-              {/* Top Accent Highlight */}
-              <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 to-rose-600 shrink-0" />
-              
               <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto custom-scrollbar">
                 {/* Header Icon & Title */}
                 <div className="flex items-center justify-between">
@@ -286,9 +283,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-md rounded-3xl overflow-hidden shadow-2xl relative z-10 font-sans will-change-transform"
             >
-              {/* Top Accent Highlight */}
-              <div className="h-1.5 w-full bg-orange-500" />
-              
               <div className="p-5 space-y-4">
                 {/* Header Icon & Title */}
                 <div className="flex items-center gap-3">

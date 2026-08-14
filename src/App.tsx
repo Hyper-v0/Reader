@@ -29,14 +29,31 @@ export default function App() {
     isExitConfirmOpenRef.current = isExitConfirmOpen;
   }, [isExitConfirmOpen]);
 
+  const lastPopstateTimeRef = useRef<number>(0);
+
   // Mobile gesture navigation and hardware back button listener
   useEffect(() => {
     // Push dummy history state on mount to capture back swipe gesture
-    window.history.pushState({ app: 'reader-app' }, '');
+    try {
+      window.history.pushState({ app: 'reader-app', view: 'library' }, '');
+    } catch (e) {
+      // Ignore
+    }
 
     const handlePopState = () => {
-      // Keep dummy state pushed
-      window.history.pushState({ app: 'reader-app' }, '');
+      // Keep dummy state pushed so history never gets depleted
+      try {
+        window.history.pushState({ app: 'reader-app', view: currentViewRef.current }, '');
+      } catch (e) {
+        // Ignore
+      }
+
+      // Debounce rapid successive popstates (e.g. from fast slip swipe gestures)
+      const now = Date.now();
+      if (now - lastPopstateTimeRef.current < 450) {
+        return;
+      }
+      lastPopstateTimeRef.current = now;
 
       if (isExitConfirmOpenRef.current) {
         setIsExitConfirmOpen(false);
@@ -54,6 +71,7 @@ export default function App() {
       if (currentViewRef.current === 'reader') {
         setCurrentView('library');
         setRefreshTrigger((prev) => prev + 1);
+        lastPopstateTimeRef.current = Date.now(); // Prevent double trigger to exit modal
       } else {
         setIsExitConfirmOpen(true);
       }
@@ -101,6 +119,11 @@ export default function App() {
     logger.info('App', 'handleSelectManhwa', `Selected manhwa ID ${id}`, { manhwaId: id });
     setSelectedManhwaId(id);
     setCurrentView('reader');
+    try {
+      window.history.pushState({ app: 'reader-app', view: 'reader', id }, '');
+    } catch (e) {
+      // Ignore
+    }
   };
 
   const handleBackToLibrary = () => {
@@ -634,8 +657,6 @@ export default function App() {
               transition={{ type: 'spring', duration: 0.25 }}
               className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-sm rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col"
             >
-              <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 shrink-0" />
-
               <div className="p-5 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-2xl shrink-0">

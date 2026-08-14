@@ -55,12 +55,13 @@ export const ChapterInfoModal: React.FC<ChapterInfoModalProps> = ({
     const fetchChapterPages = async () => {
       setIsLoadingPages(true);
       try {
-        const fullPages = await dbService.getManhwaPages(manhwa.id);
+        const pageNums: number[] = [];
+        for (let i = chapter.startPage; i <= chapter.endPage; i++) {
+          pageNums.push(i);
+        }
+        const chapterPagesData = await dbService.getManhwaPagesRange(manhwa.id, pageNums);
         if (isSubscribed) {
-          const filtered = fullPages.filter(
-            (p) => p.pageNumber >= chapter.startPage && p.pageNumber <= chapter.endPage
-          );
-          setLoadedPages(filtered);
+          setLoadedPages(chapterPagesData);
         }
       } catch (err) {
         console.error('Failed to load chapter pages detail:', err);
@@ -124,9 +125,6 @@ export const ChapterInfoModal: React.FC<ChapterInfoModalProps> = ({
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-2xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col max-h-[92vh] sm:max-h-[88vh] modal-responsive-container font-sans will-change-transform"
       >
-        {/* Top Accent Highlight */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 shrink-0" />
-
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-zinc-800/80 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-3 min-w-0 pr-2">

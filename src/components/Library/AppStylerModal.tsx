@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Palette, Globe, Save, RefreshCw, Sliders, Check, Terminal, Bug } from '../Icon';
 import { translations, Language } from '../../lib/translations';
@@ -107,6 +107,7 @@ export function AppStylerModal({
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
   const [devTapCount, setDevTapCount] = useState(0);
   const [devUnlockToast, setDevUnlockToast] = useState<string | null>(null);
+  const devTapTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [isDevUnlocked, setIsDevUnlocked] = useState<boolean>(() => {
     return safeLocalStorage.getItem('manhwa-reader-dev-mode') === 'true';
   });
@@ -132,21 +133,47 @@ export function AppStylerModal({
   }, [isOpen, isLogViewerOpen, onClose]);
 
   const handleBuildTap = () => {
+    if (devTapTimeoutRef.current) {
+      clearTimeout(devTapTimeoutRef.current);
+    }
+    
+    // Auto-reset tap count after 3 seconds of inactivity
+    devTapTimeoutRef.current = setTimeout(() => {
+      setDevTapCount(0);
+    }, 3000);
+
     const nextCount = devTapCount + 1;
     setDevTapCount(nextCount);
 
-    if (nextCount >= 7 && !isDevUnlocked) {
-      setIsDevUnlocked(true);
-      logger.setDevMode(true);
-      const msg = draftLang === 'id' ? 'Mode Pengembang Diaktifkan! 🚀' : 'Developer Mode Enabled! 🚀';
-      setDevUnlockToast(msg);
-      setTimeout(() => setDevUnlockToast(null), 3000);
-      logger.info('Settings', 'handleBuildTap', 'Developer Mode unlocked by 7-tap gesture');
-    } else if (nextCount >= 3 && nextCount < 7 && !isDevUnlocked) {
+    if (nextCount >= 7) {
+      setDevTapCount(0);
+      if (!isDevUnlocked) {
+        // Unlock Developer Mode
+        setIsDevUnlocked(true);
+        logger.setDevMode(true);
+        const msg = draftLang === 'id' ? 'Mode Pengembang Diaktifkan! 🚀' : 'Developer Mode Enabled! 🚀';
+        setDevUnlockToast(msg);
+        setTimeout(() => setDevUnlockToast(null), 3000);
+        logger.info('Settings', 'handleBuildTap', 'Developer Mode unlocked by 7-tap gesture');
+      } else {
+        // Hide/Disable Developer Mode
+        setIsDevUnlocked(false);
+        logger.setDevMode(false);
+        setIsLogViewerOpen(false);
+        const msg = draftLang === 'id' ? 'Opsi Pengembang Disembunyikan! 🔒' : 'Developer Options Hidden! 🔒';
+        setDevUnlockToast(msg);
+        setTimeout(() => setDevUnlockToast(null), 3000);
+        logger.info('Settings', 'handleBuildTap', 'Developer Mode hidden and disabled by 7-tap gesture');
+      }
+    } else if (nextCount >= 3 && nextCount < 7) {
       const remaining = 7 - nextCount;
-      const msg = draftLang === 'id' 
-        ? `Tekan ${remaining} kali lagi untuk membuka Mode Pengembang` 
-        : `Tap ${remaining} more times to unlock Developer Mode`;
+      const msg = !isDevUnlocked
+        ? (draftLang === 'id' 
+            ? `Tekan ${remaining} kali lagi untuk membuka Mode Pengembang` 
+            : `Tap ${remaining} more times to unlock Developer Mode`)
+        : (draftLang === 'id'
+            ? `Tekan ${remaining} kali lagi untuk menyembunyikan Mode Pengembang`
+            : `Tap ${remaining} more times to hide Developer Mode`);
       setDevUnlockToast(msg);
       setTimeout(() => setDevUnlockToast(null), 2000);
     }
@@ -533,7 +560,11 @@ export function AppStylerModal({
               type="button"
               onClick={handleBuildTap}
               className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#14141B] hover:bg-[#1E1E28] border border-[#262633] active:scale-95 rounded-lg font-mono text-[8.5px] text-[#5C5C6A] tracking-wider uppercase transition cursor-pointer"
-              title={draftLang === 'id' ? 'Tekan 7 kali untuk Mode Pengembang' : 'Tap 7 times for Developer Mode'}
+              title={
+                !isDevUnlocked
+                  ? (draftLang === 'id' ? 'Tekan 7 kali untuk mengaktifkan Opsi Pengembang' : 'Tap 7 times to enable Developer Options')
+                  : (draftLang === 'id' ? 'Tekan 7 kali untuk menyembunyikan Opsi Pengembang' : 'Tap 7 times to hide Developer Options')
+              }
             >
               <span>BUILD NO:</span>
               <span className="text-slate-300 font-semibold">v 1.0.0</span>

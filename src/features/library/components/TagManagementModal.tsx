@@ -83,9 +83,6 @@ export const TagManagementModal: React.FC<TagManagementModalProps> = ({
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="bg-[#121216] border border-[#2D2D37] w-full max-w-sm rounded-xl overflow-hidden shadow-2xl relative z-10 max-h-[92vh] flex flex-col modal-responsive-container font-sans will-change-transform"
           >
-            {/* Top Accent Highlight */}
-            <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 to-rose-600" />
-            
             <div className="p-5 space-y-4">
               {/* Header Icon & Title */}
               <div className="flex items-center justify-between">

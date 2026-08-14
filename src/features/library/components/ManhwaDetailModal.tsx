@@ -213,12 +213,7 @@ export const ManhwaDetailModal: React.FC<ManhwaDetailModalProps> = ({
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-2xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 font-sans max-h-[92vh] sm:max-h-[88vh] modal-responsive-container flex flex-col will-change-transform"
       >
-        {/* Theme highlight top accent */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-amber-500 to-rose-600 shrink-0" />
-        
-
-
-        {/* Absolute Close/Tutup Button in Top Right */}
+        {/* Modal Content */}
         <LongPressTooltip content={translations[currentLang].tutup} position="left" className="absolute top-4 right-4 z-40">
           <button
             onClick={() => setSelectedManhwaDetail(null)}

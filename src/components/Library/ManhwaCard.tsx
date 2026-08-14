@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Layers, CheckCircle, Trash2, Clock } from '../Icon';
+import { Layers, CheckCircle, Trash2 } from '../Icon';
 import { Manhwa } from '../../types';
 import { translations } from '../../lib/translations';
 import { isDarkColor, resolveColorToHex } from '../../utils/colorUtils';
@@ -15,17 +15,20 @@ interface ManhwaCardProps {
   currentLang: 'id' | 'en';
   manhwaTags: string[];
   tags: { id: string; name: string; color: string }[];
+  tagMap?: Record<string, { id: string; name: string; color: string }>;
   onCardClick: (manhwa: Manhwa) => void;
   onDeleteClick: (e: React.MouseEvent, manhwa: Manhwa) => void;
   currentBgColor?: string;
+  isDarkBg?: boolean;
 }
 
 const areManhwaCardsEqual = (prevProps: ManhwaCardProps, nextProps: ManhwaCardProps) => {
   if (prevProps.manhwa !== nextProps.manhwa) return false;
   if (prevProps.isEditMode !== nextProps.isEditMode) return false;
   if (prevProps.currentLang !== nextProps.currentLang) return false;
-  if (prevProps.tags !== nextProps.tags) return false;
+  if (prevProps.isDarkBg !== nextProps.isDarkBg) return false;
   if (prevProps.currentBgColor !== nextProps.currentBgColor) return false;
+  if (prevProps.tags !== nextProps.tags && prevProps.tagMap !== nextProps.tagMap) return false;
   
   const prevMtags = prevProps.manhwaTags || [];
   const nextMtags = nextProps.manhwaTags || [];
@@ -43,13 +46,16 @@ export const ManhwaCard = React.memo(({
   currentLang,
   manhwaTags,
   tags,
+  tagMap,
   onCardClick,
   onDeleteClick,
-  currentBgColor = '#0A0A0C'
+  currentBgColor = '#0A0A0C',
+  isDarkBg: isDarkBgProp
 }: ManhwaCardProps) => {
-  const countReadPercent = Math.round((manhwa.currentPage / manhwa.totalPages) * 100);
+  const total = Math.max(1, manhwa.totalPages || 1);
+  const countReadPercent = Math.round(((manhwa.currentPage || 1) / total) * 100);
   const isNew = !manhwa.lastReadAt;
-  const isDarkBg = isDarkColor(resolveColorToHex(currentBgColor));
+  const isDarkBg = isDarkBgProp !== undefined ? isDarkBgProp : isDarkColor(resolveColorToHex(currentBgColor));
 
   return (
     <div
@@ -63,22 +69,24 @@ export const ManhwaCard = React.memo(({
       style={{
         backgroundColor: isDarkBg ? '#131314' : '#FFFFFF',
         borderColor: isDarkBg ? '#22222D' : '#E5E7EB',
+        contentVisibility: 'auto',
+        containIntrinsicSize: '160px 240px'
       }}
-      className={`group border rounded-2xl overflow-hidden hover:shadow-[0_12px_24px_-8px_rgba(0,0,0,0.8)] transition-all duration-300 cursor-pointer flex flex-col relative h-[210px] xs:h-[235px] sm:h-[256px] md:h-[268px] lg:h-[275px] ${
+      className={`group border rounded-2xl overflow-hidden hover:shadow-[0_12px_24px_-8px_rgba(0,0,0,0.8)] transition-all duration-300 cursor-pointer flex flex-col relative will-change-transform ${
         isEditMode 
           ? 'border-rose-500 bg-rose-950/5 shadow-[0_0_12px_rgba(244,63,94,0.15)]' 
           : 'hover:border-orange-500/50'
       }`}
     >
       {/* COVER THUMBNAIL CONTAINER */}
-      <div className="relative h-[135px] xs:h-[150px] sm:h-[166px] md:h-[178px] lg:h-[185px] w-full overflow-hidden bg-[#0F1011] shrink-0">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0F1011] shrink-0">
         {manhwa.coverUrl ? (
           <img 
             src={manhwa.coverUrl} 
             alt={manhwa.title} 
             loading="lazy"
             decoding="async"
-            className={`w-full h-full object-cover object-top transition duration-500 ${
+            className={`w-full h-full object-cover object-top transition duration-300 ${
               isEditMode ? 'opacity-40 blur-[1px]' : 'group-hover:scale-102'
             }`}
             referrerPolicy="no-referrer"
@@ -141,16 +149,16 @@ export const ManhwaCard = React.memo(({
       </div>
 
       {/* DETAIL BODY CONTAINER */}
-      <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className={`font-sans font-medium text-[11px] sm:text-xs md:text-sm line-clamp-1 leading-normal group-hover:text-orange-500 transition-colors uppercase tracking-wide ${isDarkBg ? 'text-zinc-100' : 'text-zinc-800'}`}>
+      <div className="p-2 sm:p-2.5 flex flex-col justify-center min-h-0">
+        <div className="space-y-0.5">
+          <h3 className={`font-sans font-medium text-[11px] sm:text-xs md:text-sm line-clamp-1 leading-tight group-hover:text-orange-500 transition-colors uppercase tracking-wide ${isDarkBg ? 'text-zinc-100' : 'text-zinc-800'}`}>
             {manhwa.title}
           </h3>
           {/* Tags indicators */}
           {manhwaTags.length > 0 && (
-            <div className="flex flex-wrap gap-1 mt-0.5 sm:mt-1 max-h-4 sm:max-h-5 overflow-hidden">
+            <div className="flex flex-wrap gap-1 mt-0.5 max-h-4 sm:max-h-5 overflow-hidden">
               {manhwaTags.slice(0, 2).map((tId) => {
-                const tag = tags.find(t => t.id === tId);
+                const tag = tagMap ? tagMap[tId] : tags.find(t => t.id === tId);
                 if (!tag) return null;
                 return (
                   <span 
@@ -164,31 +172,6 @@ export const ManhwaCard = React.memo(({
               })}
             </div>
           )}
-        </div>
-
-        {/* PROGRESS SLIDER */}
-        <div className="space-y-1.5 mt-2">
-          {/* Visual Progress Bar */}
-          <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden">
-            <div 
-              className={`h-full rounded-full transition-all duration-300 ${
-                countReadPercent >= 100 
-                  ? 'bg-emerald-500' 
-                  : 'bg-orange-500 shadow-[0_0_4px_rgba(234,88,12,0.4)]'
-              }`} 
-              style={{ width: `${countReadPercent}%` }}
-            />
-          </div>
-          
-          <div className={`flex justify-between items-center text-[9px] font-semibold font-mono ${isDarkBg ? 'text-zinc-400' : 'text-zinc-600'}`}>
-            <span className="flex items-center gap-1">
-              <Clock className="w-2.5 h-2.5 text-zinc-500" />
-              PG {manhwa.currentPage}/{manhwa.totalPages}
-            </span>
-            <span className={countReadPercent >= 99 ? 'text-emerald-500' : isDarkBg ? 'text-orange-400' : 'text-orange-600'}>
-              {countReadPercent}%
-            </span>
-          </div>
         </div>
       </div>
     </div>

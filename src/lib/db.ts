@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Manhwa, ManhwaPage, ReaderSettings } from '../types';
+import { Manhwa, ManhwaPage, ManhwaPageMetadata, ReaderSettings } from '../types';
 import { logger } from '../services/loggerService';
 
 const EMPTY_BLOB = new Blob();
@@ -22,6 +22,46 @@ class ManhwaDB {
     manhwas: {},
     pages: {},
   };
+  private coverUrlCache: Map<string, { blob: Blob; url: string }> = new Map();
+
+  public getCachedCoverUrl(manhwaId: string, blob?: Blob): string {
+    if (!blob || !(blob instanceof Blob)) return '';
+    const cached = this.coverUrlCache.get(manhwaId);
+    if (cached && cached.blob === blob) {
+      return cached.url;
+    }
+    if (cached && cached.url && cached.url.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(cached.url);
+      } catch (e) {}
+    }
+    const url = URL.createObjectURL(blob);
+    this.coverUrlCache.set(manhwaId, { blob, url });
+    return url;
+  }
+
+  public revokeCoverUrl(manhwaId: string): void {
+    const cached = this.coverUrlCache.get(manhwaId);
+    if (cached) {
+      if (cached.url && cached.url.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(cached.url);
+        } catch (e) {}
+      }
+      this.coverUrlCache.delete(manhwaId);
+    }
+  }
+
+  public clearAllCoverUrls(): void {
+    for (const cached of this.coverUrlCache.values()) {
+      if (cached.url && cached.url.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(cached.url);
+        } catch (e) {}
+      }
+    }
+    this.coverUrlCache.clear();
+  }
 
   constructor() {
     this.initDB().catch(() => {});
@@ -272,11 +312,13 @@ class ManhwaDB {
 
       request.onsuccess = () => {
         const results = request.result;
-        // Transform covers back to runtime Object URLs from retrieved Blobs
+        const activeIds = new Set<string>();
+        // Transform covers back to runtime Object URLs from retrieved Blobs using cached URLs
         const transformed = results.map((item: any) => {
+          activeIds.add(item.id);
           let coverUrl = '';
           if (item.coverBlob instanceof Blob) {
-            coverUrl = URL.createObjectURL(item.coverBlob);
+            coverUrl = this.getCachedCoverUrl(item.id, item.coverBlob);
           }
           return {
             id: item.id,
@@ -295,6 +337,19 @@ class ManhwaDB {
             deletedAt: item.deletedAt
           } as Manhwa;
         });
+
+        // Clean up any deleted/removed manhwa cover URLs from memory
+        for (const [id, cached] of this.coverUrlCache.entries()) {
+          if (!activeIds.has(id)) {
+            if (cached.url && cached.url.startsWith('blob:')) {
+              try {
+                URL.revokeObjectURL(cached.url);
+              } catch (e) {}
+            }
+            this.coverUrlCache.delete(id);
+          }
+        }
+
         resolve(transformed);
       };
 
@@ -429,6 +484,45 @@ class ManhwaDB {
     });
   }
 
+  public async getManhwaPagesMetadata(manhwaId: string): Promise<ManhwaPageMetadata[]> {
+    if (this.isFallback) {
+      const pages = this.memoryStore.pages[manhwaId] || [];
+      return pages.map(p => ({
+        pageNumber: p.pageNumber,
+        name: p.name,
+        mimeType: p.mimeType
+      })).sort((a, b) => a.pageNumber - b.pageNumber);
+    }
+
+    const db = await this.initDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(['pages'], 'readonly');
+      const store = transaction.objectStore('pages');
+      const range = IDBKeyRange.bound(`${manhwaId}_`, `${manhwaId}_\uffff`);
+      
+      const results: ManhwaPageMetadata[] = [];
+      const req = store.openCursor(range);
+      
+      req.onsuccess = (event: any) => {
+        const cursor = event.target.result;
+        if (cursor) {
+          const val = cursor.value;
+          results.push({
+            pageNumber: val.pageNumber,
+            name: val.name,
+            mimeType: val.mimeType
+          });
+          cursor.continue();
+        } else {
+          results.sort((a, b) => a.pageNumber - b.pageNumber);
+          resolve(results);
+        }
+      };
+      
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   public async updateManhwaProgress(manhwaId: string, pageNumber: number): Promise<void> {
     if (this.isFallback) {
       const manhwa = this.memoryStore.manhwas[manhwaId];
@@ -469,10 +563,8 @@ class ManhwaDB {
     if (this.isFallback) {
       const manhwa = this.memoryStore.manhwas[manhwaId];
       if (manhwa) {
-        if (manhwa.coverUrl && manhwa.coverUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(manhwa.coverUrl);
-        }
-        manhwa.coverUrl = URL.createObjectURL(coverBlob);
+        const newUrl = this.getCachedCoverUrl(manhwaId, coverBlob);
+        manhwa.coverUrl = newUrl;
         (manhwa as any).coverBlob = coverBlob;
         return manhwa.coverUrl;
       }
@@ -490,7 +582,7 @@ class ManhwaDB {
         if (manhwa) {
           manhwa.coverBlob = coverBlob;
           store.put(manhwa);
-          const newUrl = URL.createObjectURL(coverBlob);
+          const newUrl = this.getCachedCoverUrl(manhwaId, coverBlob);
           resolve(newUrl);
         } else {
           resolve('');
@@ -502,6 +594,7 @@ class ManhwaDB {
   }
 
   public async deleteManhwa(manhwaId: string): Promise<void> {
+    this.revokeCoverUrl(manhwaId);
     if (this.isFallback) {
       delete this.memoryStore.manhwas[manhwaId];
       if (this.memoryStore.pages[manhwaId]) {

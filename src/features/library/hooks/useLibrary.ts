@@ -13,7 +13,7 @@ import { Manhwa, ManhwaPage } from '../../../types';
 import { translations } from '../../../lib/translations';
 import { detectChapters, ChapterSegment } from '../../../utils/chapterUtils';
 import { useTags } from '../../../hooks/useTags';
-import { getFileExtension, isImageFile, naturalSort } from '../../../services/zipService';
+import { getFileExtension, isImageFile, naturalSort, getPageFileExtension, getMimeTypeFromExtension } from '../../../services/zipService';
 import { safeLocalStorage, safeJsonParse } from '../../../utils/storage';
 import { generateSampleComicPages } from '../services/sampleComicService';
 import { LoadingProgressState } from '../components/LoadingProgress';
@@ -116,31 +116,15 @@ export function useLibrary({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
-  // Trace and auto-revoke previous cover Object URLs to prevent RAM leakage
+  // Trace component mounting
   useEffect(() => {
     isMounted.current = true;
     return () => {
       isMounted.current = false;
-      // Revoke all remaining covers on final unmount
-      prevManhwasRef.current.forEach((m) => {
-        if (m.coverUrl && m.coverUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(m.coverUrl);
-        }
-      });
     };
   }, []);
 
   useEffect(() => {
-    const prevManhwas = prevManhwasRef.current;
-    
-    // Revoke covers of manhwas that are no longer referenced in the active list
-    prevManhwas.forEach((oldM) => {
-      const isRetained = manhwas.some(newM => newM.coverUrl === oldM.coverUrl);
-      if (!isRetained && oldM.coverUrl && oldM.coverUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(oldM.coverUrl);
-      }
-    });
-
     prevManhwasRef.current = manhwas;
   }, [manhwas]);
 
@@ -373,22 +357,10 @@ export function useLibrary({
     try {
       const list = await dbService.getManhwas();
       if (!isMounted.current) {
-        list.forEach((m) => {
-          if (m.coverUrl && m.coverUrl.startsWith('blob:')) {
-            URL.revokeObjectURL(m.coverUrl);
-          }
-        });
         return;
       }
       const sorted = list.sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0));
-      setManhwas((prev) => {
-        prev.forEach((m) => {
-          if (m.coverUrl && m.coverUrl.startsWith('blob:')) {
-            URL.revokeObjectURL(m.coverUrl);
-          }
-        });
-        return sorted;
-      });
+      setManhwas(sorted);
 
       if (initialManhwaId) {
         const found = sorted.find(m => m.id === initialManhwaId);
@@ -404,12 +376,7 @@ export function useLibrary({
           try {
             let pagesMetas = found.pagesMetadata;
             if (!pagesMetas) {
-              const fullPages = await dbService.getManhwaPages(found.id);
-              pagesMetas = fullPages.map(p => ({
-                pageNumber: p.pageNumber,
-                name: p.name,
-                mimeType: p.mimeType
-              }));
+              pagesMetas = await dbService.getManhwaPagesMetadata(found.id);
               found.pagesMetadata = pagesMetas;
               await dbService.saveManhwaMetadata(found);
             }
@@ -583,15 +550,20 @@ export function useLibrary({
          const page = await dbService.getManhwaPageRecord(manhwaId, pNum);
          if (!page || !page.blob) continue;
          
-         const extension = page.blob.type ? page.blob.type.split('/')[1] : 'jpg';
-         const ext = extension === 'jpeg' ? 'jpg' : extension;
+         const ext = getPageFileExtension(page.mimeType, page.name, page.blob);
          const fileName = `page_${String(pNum - startPage + 1).padStart(3, '0')}.${ext}`;
          
          if (isNative) {
-           const reader = new FileReader();
-           const base64Data = await new Promise<string>((resolve) => {
-              reader.onload = () => resolve((reader.result as string).split(',')[1]);
-              reader.readAsDataURL(page.blob);
+           const base64Data = await new Promise<string>((resolve, reject) => {
+             const reader = new FileReader();
+             reader.onload = () => {
+               const res = (reader.result as string) || '';
+               const commaIdx = res.indexOf(',');
+               resolve(commaIdx >= 0 ? res.substring(commaIdx + 1) : res);
+             };
+             reader.onerror = () => reject(reader.error || new Error('FileReader failed to read page blob'));
+             reader.onabort = () => reject(new Error('FileReader aborted'));
+             reader.readAsDataURL(page.blob);
            });
            
            await Filesystem.writeFile({
@@ -603,8 +575,11 @@ export function useLibrary({
          } else if (customChapterDirHandle) {
            const fileHandle = await customChapterDirHandle.getFileHandle(fileName, { create: true });
            const writable = await fileHandle.createWritable();
-           await writable.write(page.blob);
-           await writable.close();
+           try {
+             await writable.write(page.blob);
+           } finally {
+             await writable.close();
+           }
          }
          
          processedCount++;
@@ -615,7 +590,7 @@ export function useLibrary({
               : `Saving images (${processedCount}/${targetPageNumbers.length})...`
          );
          
-         await new Promise(resolve => setTimeout(resolve, 5)); // Allow UI to update
+         await new Promise(resolve => setTimeout(resolve, 15)); // Memory release pause
       }
       
       if (processedCount === 0) {
@@ -632,12 +607,10 @@ export function useLibrary({
         setParsingProgress(100);
         setLoadingMsg(currentLang === 'id' ? `Unduhan selesai! Disimpan ke Documents/${folderName}` : `Download complete! Saved to Documents/${folderName}`);
         logger.info('Library', 'downloadChapterAsFolder', `Chapter saved to Documents folder: ${folderName}`, { manhwaId, folderName });
-        alert(currentLang === 'id' ? `Bab berhasil disimpan!\nFolder: Documents/${folderName}` : `Chapter successfully saved!\nFolder: Documents/${folderName}`);
       } else if (customChapterDirHandle) {
          setParsingProgress(100);
          logger.info('Library', 'downloadChapterAsFolder', `Chapter saved to directory handle folder: ${sanitizedTitle}`);
          setLoadingMsg(currentLang === 'id' ? `Unduhan bab selesai! (Folder: ${sanitizedTitle})` : `Chapter download complete! (Folder: ${sanitizedTitle})`);
-         alert(currentLang === 'id' ? `Bab berhasil disimpan!\nFolder: ManhwaReader/${sanitizedTitle}` : `Chapter successfully saved!\nFolder: ManhwaReader/${sanitizedTitle}`);
       }
     } catch (err: any) {
       logger.error('Library', 'downloadChapterAsFolder', `Failed to download chapter folder: ${chapterTitle}`, {
@@ -733,15 +706,20 @@ export function useLibrary({
               continue;
            }
            
-           const extension = page.blob.type ? page.blob.type.split('/')[1] : 'jpg';
-           const ext = extension === 'jpeg' ? 'jpg' : extension;
+           const ext = getPageFileExtension(page.mimeType, page.name, page.blob);
            const fileName = `page_${String(pNum - ch.startPage + 1).padStart(3, '0')}.${ext}`;
            
            if (isNative) {
-             const reader = new FileReader();
-             const base64Data = await new Promise<string>((resolve) => {
-                reader.onload = () => resolve((reader.result as string).split(',')[1]);
-                reader.readAsDataURL(page.blob);
+             const base64Data = await new Promise<string>((resolve, reject) => {
+               const reader = new FileReader();
+               reader.onload = () => {
+                 const res = (reader.result as string) || '';
+                 const commaIdx = res.indexOf(',');
+                 resolve(commaIdx >= 0 ? res.substring(commaIdx + 1) : res);
+               };
+               reader.onerror = () => reject(reader.error || new Error('FileReader failed to read page blob'));
+               reader.onabort = () => reject(new Error('FileReader aborted'));
+               reader.readAsDataURL(page.blob);
              });
              
              await Filesystem.writeFile({
@@ -753,8 +731,11 @@ export function useLibrary({
            } else if (chapterDirHandle) {
              const fileHandle = await chapterDirHandle.getFileHandle(fileName, { create: true });
              const writable = await fileHandle.createWritable();
-             await writable.write(page.blob);
-             await writable.close();
+             try {
+               await writable.write(page.blob);
+             } finally {
+               await writable.close();
+             }
            }
            
            processedCount++;
@@ -766,7 +747,7 @@ export function useLibrary({
                : `Saving images (${processedCount}/${totalPages})...`
            }));
            
-           await new Promise(resolve => setTimeout(resolve, 5));
+           await new Promise(resolve => setTimeout(resolve, 15)); // Memory release pause
         }
       }
       
@@ -774,10 +755,8 @@ export function useLibrary({
       if (isNative) {
         const dest = `Documents/ManhwaReader/${sanitizedManhwaTitle}`;
         setUploadProgressState(prev => ({ ...prev, status: currentLang === 'id' ? `Unduhan selesai! Disimpan ke ${dest}` : `Download complete! Saved to ${dest}` }));
-        alert(currentLang === 'id' ? `Ekspor massal berhasil!\nFolder: ${dest}` : `Batch export successful!\nFolder: ${dest}`);
       } else {
         setUploadProgressState(prev => ({ ...prev, status: currentLang === 'id' ? `Unduhan massal selesai!` : `Batch download complete!` }));
-        alert(currentLang === 'id' ? `Ekspor massal berhasil disimpan!` : `Batch export successfully saved!`);
       }
 
     } catch (err: any) {
@@ -865,16 +844,25 @@ export function useLibrary({
       for (const m of list) {
         setLoadingMsg(currentLang === 'id' ? `Mencadangkan komik: ${m.title}` : `Backing up comic: ${m.title}`);
         
-        const pages = await dbService.getManhwaPages(m.id);
+        const pagesMeta = m.pagesMetadata || await dbService.getManhwaPagesMetadata(m.id);
         
-        for (const p of pages) {
-           const ext = p.mimeType.split('/').pop() || 'jpg';
+        for (const pMeta of pagesMeta) {
+           const p = await dbService.getManhwaPageRecord(m.id, pMeta.pageNumber);
+           if (!p || !p.blob) continue;
+           
+           const ext = getPageFileExtension(p.mimeType, p.name, p.blob);
            const pageFileName = `pages/${m.id}/${p.pageNumber}.${ext}`;
            
            if (isNative) {
-                 const reader = new FileReader();
-                 const base64Data = await new Promise<string>((resolve) => {
-                    reader.onload = () => resolve((reader.result as string).split(',')[1]);
+                 const base64Data = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const res = (reader.result as string) || '';
+                      const commaIdx = res.indexOf(',');
+                      resolve(commaIdx >= 0 ? res.substring(commaIdx + 1) : res);
+                    };
+                    reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
+                    reader.onabort = () => reject(new Error('FileReader aborted'));
                     reader.readAsDataURL(p.blob);
                  });
                  await Filesystem.writeFile({ 
@@ -888,11 +876,14 @@ export function useLibrary({
               const comicDirHandle = await pagesDirHandle.getDirectoryHandle(m.id, { create: true });
               const pageFileHandle = await comicDirHandle.getFileHandle(`${p.pageNumber}.${ext}`, { create: true });
               const writable = await pageFileHandle.createWritable();
-              await writable.write(p.blob);
-              await writable.close();
+              try {
+                await writable.write(p.blob);
+              } finally {
+                await writable.close();
+              }
            }
            
-           await new Promise(resolve => setTimeout(resolve, 5));
+           await new Promise(resolve => setTimeout(resolve, 10));
         }
         
         currentItemIdx++;
@@ -991,11 +982,12 @@ export function useLibrary({
         for (let i = 0; i < fileKeys.length; i++) {
           const path = fileKeys[i];
           const entryFile = content.files[path];
-          const blob = await entryFile.async('blob');
+          const rawBlob = await entryFile.async('blob');
           const fileName = path.substring(path.lastIndexOf('/') + 1);
           const pageNum = parseInt(fileName.split('.')[0]) || (i + 1);
           const ext = fileName.split('.').pop() || 'jpg';
-          const mimeType = `image/${ext === 'jpg' || ext === 'jpeg' ? 'jpeg' : ext}`;
+          const mimeType = getMimeTypeFromExtension(ext);
+          const blob = new Blob([rawBlob], { type: mimeType });
           
           pages.push({
             pageNumber: pageNum,
@@ -1034,12 +1026,7 @@ export function useLibrary({
     try {
       let pagesMetas = manhwa.pagesMetadata;
       if (!pagesMetas) {
-        const fullPages = await dbService.getManhwaPages(manhwa.id);
-        pagesMetas = fullPages.map(p => ({
-          pageNumber: p.pageNumber,
-          name: p.name,
-          mimeType: p.mimeType
-        }));
+        pagesMetas = await dbService.getManhwaPagesMetadata(manhwa.id);
         manhwa.pagesMetadata = pagesMetas;
         await dbService.saveManhwaMetadata(manhwa);
       }
@@ -1155,9 +1142,10 @@ export function useLibrary({
       for (let j = 0; j < imageEntries.length; j++) {
         const entryPath = imageEntries[j];
         const entryFile = content.files[entryPath];
-        const blob = await entryFile.async('blob');
+        const rawBlob = await entryFile.async('blob');
         const ext = getFileExtension(entryPath);
-        const mimeType = `image/${ext === 'jpeg' || ext === 'jpg' ? 'jpeg' : ext}`;
+        const mimeType = getMimeTypeFromExtension(ext);
+        const blob = new Blob([rawBlob], { type: mimeType });
 
         newPages.push({
           pageNumber: offset + j + 1,
@@ -1470,9 +1458,10 @@ export function useLibrary({
       for (let j = 0; j < imageEntries.length; j++) {
         const entryPath = imageEntries[j];
         const entryFile = content.files[entryPath];
-        const blob = await entryFile.async('blob');
+        const rawBlob = await entryFile.async('blob');
         const ext = getFileExtension(entryPath);
-        const mimeType = `image/${ext === 'jpeg' || ext === 'jpg' ? 'jpeg' : ext}`;
+        const mimeType = getMimeTypeFromExtension(ext);
+        const blob = new Blob([rawBlob], { type: mimeType });
 
         newPages.push({
           pageNumber: ch.startPage + j,
@@ -2103,9 +2092,10 @@ export function useLibrary({
         const entryPath = imageEntries[j];
         const entryFile = content.files[entryPath];
         
-        const blob = await entryFile.async('blob');
+        const rawBlob = await entryFile.async('blob');
         const ext = getFileExtension(entryPath);
-        const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+        const mimeType = getMimeTypeFromExtension(ext);
+        const blob = new Blob([rawBlob], { type: mimeType });
 
         pages.push({
           pageNumber: j + 1,

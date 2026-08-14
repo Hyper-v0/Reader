@@ -11,6 +11,33 @@ export const getFileExtension = (name: string): string => {
   return name.split('.').pop()?.toLowerCase() || '';
 };
 
+export const getPageFileExtension = (mimeType?: string, fileName?: string, blob?: Blob): string => {
+  if (fileName) {
+    const extFromName = fileName.split('.').pop()?.toLowerCase();
+    if (extFromName && ['webp', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'avif', 'svg'].includes(extFromName)) {
+      return extFromName === 'jpeg' ? 'jpg' : extFromName;
+    }
+  }
+  const mime = mimeType || blob?.type || '';
+  if (mime) {
+    const clean = mime.toLowerCase().replace('image/', '');
+    if (clean === 'jpeg') return 'jpg';
+    if (clean) return clean;
+  }
+  return 'jpg';
+};
+
+export const getMimeTypeFromExtension = (ext: string): string => {
+  const cleanExt = ext.toLowerCase().replace('.', '');
+  if (cleanExt === 'jpg' || cleanExt === 'jpeg') return 'image/jpeg';
+  if (cleanExt === 'webp') return 'image/webp';
+  if (cleanExt === 'png') return 'image/png';
+  if (cleanExt === 'gif') return 'image/gif';
+  if (cleanExt === 'bmp') return 'image/bmp';
+  if (cleanExt === 'avif') return 'image/avif';
+  return `image/${cleanExt}`;
+};
+
 export const isImageFile = (name: string): boolean => {
   const ext = getFileExtension(name);
   return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
@@ -40,8 +67,7 @@ export class ZipService {
       const zip = new JSZip();
       
       for (const p of chapterPages) {
-        const extension = p.mimeType ? p.mimeType.split('/')[1] : 'jpg';
-        const ext = extension === 'jpeg' ? 'jpg' : extension;
+        const ext = getPageFileExtension(p.mimeType, p.name, p.blob);
         const fileName = p.name || `page_${String(p.pageNumber - startPage + 1).padStart(3, '0')}.${ext}`;
         zip.file(fileName, p.blob, { compression: 'STORE' });
       }
@@ -69,8 +95,7 @@ export class ZipService {
       const zip = new JSZip();
       
       for (const p of chapterPages) {
-        const extension = p.mimeType ? p.mimeType.split('/')[1] : 'jpg';
-        const ext = extension === 'jpeg' ? 'jpg' : extension;
+        const ext = getPageFileExtension(p.mimeType, p.name, p.blob);
         const fileName = p.name || `page_${String(p.pageNumber - startPage + 1).padStart(3, '0')}.${ext}`;
         zip.file(fileName, p.blob, { compression: 'STORE' });
       }
@@ -117,7 +142,7 @@ export class ZipService {
         const folder = zip.folder(`pages/${m.id}`);
         if (folder) {
           for (const p of pages) {
-            const ext = p.mimeType.split('/').pop() || 'jpg';
+            const ext = getPageFileExtension(p.mimeType, p.name, p.blob);
             folder.file(`${p.pageNumber}.${ext}`, p.blob, { binary: true, compression: 'STORE' });
           }
         }
@@ -168,7 +193,7 @@ export class ZipService {
       const folder = zip.folder(`pages/${m.id}`);
       if (folder) {
         for (const p of pages) {
-          const ext = p.mimeType.split('/').pop() || 'jpg';
+          const ext = getPageFileExtension(p.mimeType, p.name, p.blob);
           folder.file(`${p.pageNumber}.${ext}`, p.blob, { binary: true, compression: 'STORE' });
         }
       }
@@ -250,10 +275,11 @@ export class ZipService {
           if (!entryFile) continue;
 
           try {
-            const blob = await entryFile.async('blob');
+            const rawBlob = await entryFile.async('blob');
             const fileName = entryPath.replace(folderPrefix, '');
             const ext = getFileExtension(fileName) || 'jpg';
-            const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+            const mimeType = getMimeTypeFromExtension(ext);
+            const blob = new Blob([rawBlob], { type: mimeType });
             const num = parseInt(fileName.split('.')[0]) || (i + 1);
 
             pages.push({
@@ -311,21 +337,21 @@ export class ZipService {
       const entryFile = content.files[entryPath];
       if (!entryFile) continue;
       
-      let blob;
+      const ext = getFileExtension(entryPath);
+      const mimeType = getMimeTypeFromExtension(ext);
+      let blob: Blob;
       try {
-        blob = await entryFile.async('blob');
+        const rawBlob = await entryFile.async('blob');
+        blob = new Blob([rawBlob], { type: mimeType });
       } catch (err) {
         console.error(`Failed to read page image "${entryPath}" inside ZIP:`, err);
         continue; // safely skip a corrupted image rather than crashing the whole import
       }
 
-      const ext = getFileExtension(entryPath);
-      const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-
       pages.push({
         pageNumber: j + 1,
         name: entryPath,
-        blob: blob || new Blob(),
+        blob: blob || new Blob([], { type: mimeType }),
         mimeType,
       });
 

@@ -69,9 +69,6 @@ export const AlertOverlay: React.FC<AlertOverlayProps> = ({ currentLang }) => {
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="relative w-full max-w-sm bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col z-10 font-sans will-change-transform"
           >
-            {/* Theme highlight top accent */}
-            <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-amber-500 to-rose-600 shrink-0" />
-            
             <div className="p-5">
               <div className="flex items-start gap-3.5">
                 <div className="p-2.5 bg-orange-500/10 border border-orange-500/20 text-orange-450 rounded-2xl shrink-0 mt-0.5">

@@ -41,9 +41,6 @@ export const ReaderConfirmDeleteDialog: React.FC<ReaderConfirmDeleteDialogProps>
         id="reader-delete-modal"
         className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative z-10 font-sans"
       >
-        {/* Top Warning Highlight */}
-        <div className="h-1.5 w-full bg-rose-600" />
-        
         <div className="p-5 space-y-4">
           {/* Header Icon & Title */}
           <div className="flex items-center gap-3">

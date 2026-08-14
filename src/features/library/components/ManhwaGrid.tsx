@@ -94,7 +94,35 @@ export const ManhwaGrid: React.FC<ManhwaGridProps> = ({
     return saved !== 'false';
   });
 
-  const isDarkBg = isDarkColor(resolveColorToHex(currentBgColor));
+  const isDarkBg = React.useMemo(() => {
+    return isDarkColor(resolveColorToHex(currentBgColor));
+  }, [currentBgColor]);
+
+  // Pre-calculate tag counts in O(N) instead of O(Tags * Manhwas) on every render
+  const tagCounts = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < manhwas.length; i++) {
+      const m = manhwas[i];
+      if (m.deletedAt) continue;
+      const mTags = manhwaTags[m.id];
+      if (mTags) {
+        for (let j = 0; j < mTags.length; j++) {
+          const tId = mTags[j];
+          counts[tId] = (counts[tId] || 0) + 1;
+        }
+      }
+    }
+    return counts;
+  }, [manhwas, manhwaTags]);
+
+  // Pre-index tags in an O(1) map for instant lookups in cards
+  const tagMap = React.useMemo(() => {
+    const map: Record<string, TagType> = {};
+    for (let i = 0; i < tags.length; i++) {
+      map[tags[i].id] = tags[i];
+    }
+    return map;
+  }, [tags]);
 
   const toggleTagFilter = () => {
     setIsTagFilterVisible(prev => {
@@ -334,7 +362,7 @@ export const ManhwaGrid: React.FC<ManhwaGridProps> = ({
 
                   {tags.map((tag) => {
                     const isSelected = activeTagIds.includes(tag.id);
-                    const tagCount = manhwas.filter(m => (manhwaTags[m.id] || []).includes(tag.id)).length;
+                    const tagCount = tagCounts[tag.id] || 0;
                     return (
                       <button
                         key={tag.id}
@@ -480,9 +508,11 @@ export const ManhwaGrid: React.FC<ManhwaGridProps> = ({
                     currentLang={currentLang}
                     manhwaTags={manhwaTags[manhwa.id] || []}
                     tags={tags}
+                    tagMap={tagMap}
                     onCardClick={handleCardClick}
                     onDeleteClick={deleteManhwa}
                     currentBgColor={currentBgColor}
+                    isDarkBg={isDarkBg}
                   />
                 ))}
               </div>

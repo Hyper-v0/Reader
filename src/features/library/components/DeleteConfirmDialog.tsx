@@ -73,9 +73,6 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-sm rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 font-sans max-h-[92vh] modal-responsive-container flex flex-col will-change-transform"
             >
-              {/* Top Warning Highlight */}
-              <div className="h-1.5 w-full bg-rose-600" />
-              
               <div className="p-5 space-y-4">
                 {/* Header Icon & Title */}
                 <div className="flex items-center gap-3">
@@ -203,9 +200,6 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-sm rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 font-sans max-h-[92vh] modal-responsive-container flex flex-col will-change-transform"
             >
-              {/* Top Warning Highlight */}
-              <div className="h-1.5 w-full bg-rose-600" />
-              
               <div className="p-5 space-y-4">
                 {/* Header Icon & Title */}
                 <div className="flex items-center gap-3">
@@ -286,12 +280,6 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
                           updatedManhwa?.chapterNames,
                           updatedManhwa?.chapterIndexes
                         );
-                        
-                        allManhwas.forEach((m) => {
-                          if (m.coverUrl && m.coverUrl.startsWith('blob:') && (!updatedManhwa || m.id !== updatedManhwa.id)) {
-                            URL.revokeObjectURL(m.coverUrl);
-                          }
-                        });
                         
                         if (updatedManhwa) {
                           setSelectedManhwaDetail({

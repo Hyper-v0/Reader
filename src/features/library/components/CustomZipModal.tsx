@@ -71,9 +71,6 @@ export const CustomZipModal: React.FC<CustomZipModalProps> = ({
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="bg-[#1E1F20]/95 backdrop-blur-sm border border-zinc-800/80 w-full max-w-2xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col max-h-[92vh] sm:max-h-[85vh] modal-responsive-container font-sans will-change-transform"
       >
-        {/* Top Accent Highlight */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-teal-500 to-emerald-500" />
-        
         {/* Header */}
         <div className="p-3.5 sm:p-5 border-b border-zinc-800/80 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3">

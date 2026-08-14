@@ -86,7 +86,11 @@ export default function Reader({ manhwaId, onBack, currentLang }: ReaderProps) {
           ? 'fixed inset-0 z-50 overflow-y-auto w-screen h-screen' 
           : 'min-h-screen'
       } ${themeStyles[settings.backgroundColor]}`} 
-      style={{ backgroundColor: getThemeBgColor() }}
+      style={{ 
+        backgroundColor: getThemeBgColor(),
+        overscrollBehavior: 'none',
+        touchAction: settings.readingMode === 'vertical' ? 'pan-y' : 'pan-y pinch-zoom'
+      }}
     >
       {/* 1. TOP HUD TOOLBAR HEADER */}
       <ReaderHeader
